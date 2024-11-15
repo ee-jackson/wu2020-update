@@ -1,5 +1,5 @@
 ---
-title: "SBE data summary"
+title: "Recreate Wu et al. 2020 figure 5"
 author: 'eleanorjackson'
 date: '`r format(Sys.time(), "%d %B, %Y")`' 
 format: gfm+emoji
@@ -22,11 +22,369 @@ set.seed(123)
 ggplot2::theme_set(ggplot2::theme_classic(base_size = 10))
 ```
 
+I'm going to try and recreate Figure 5 
+from [Wu *et al.* 2020](https://doi.org/10.1016/bs.aecr.2020.01.005)
+using the data from [Veryard *et al* 2023](https://doi.org/10.1126/sciadv.adf0938)
+(which should be the same as the Landsat data 
+used by [Wu *et al.* 2020](https://doi.org/10.1016/bs.aecr.2020.01.005)),
+and then using the new Landsat data from Toby.
+
 ```{r}
 #| output: FALSE
 
 library("tidyverse")
 library("here")
 library("patchwork")
+library("terra")
+library("sf")
+```
+
+## Using data from [Veryard *et al* 2023](https://doi.org/10.1126/sciadv.adf0938)
+
+```{r}
+landsat_v <-
+  readRDS(here::here("data", 
+                     "veryard2003",
+                     "Landsat_SBE_Data.rds")) %>% 
+  janitor::clean_names() %>% 
+  mutate(epoch = case_when(
+    year == "2000" ~ "1999 - 2001",
+    year == "2005" ~ "2003 - 2008",
+    year == "2010" ~ "2008 - 2012",
+  )) %>% 
+  mutate(treatment = fct_relevel(treatment, rev))
+```
+
+```{r}
+glimpse(landsat_v)
+```
+
+```{r}
+landsat_v %>% 
+  filter(treatment == "16_cut") %>% 
+  pull(plot) %>% 
+  n_distinct() 
+```
+
+> We have the correct number of treatment groups, as specified in experimental design. Although we expect 16 plots of the treatment type `16_cut`, since the 6 plots within the southern block were de facto uncut during August 2012 (when the RapidEye imagery was taken), those plots are classified here as `16_spp`.
+
+In 2011 the 10 Southern block plots were cut,
+in 2014 all 16 plots were cut,
+in 2017 the 6 Northern block plots were cut.
+
+... The Landsat data only covered 2008-2012, 
+so why were they comparing cut vs uncut plots?
+
+```{r}
+landsat_v %>% 
+  ggplot(aes(x = epoch, y = cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5)) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.5, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+### Making 4 panel fig:
+
+```{r}
+#| code-fold: true
+
+p1 <- 
+  landsat_v %>% 
+  mutate(enriched =
+           case_when(
+             treatment == "0_spp" ~ "unenriched",
+             .default = "enriched"
+           )) %>% 
+  ggplot(aes(x = epoch, y = cover, 
+             colour = enriched, group = enriched)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+```{r}
+#| code-fold: true
+
+p2 <- 
+  landsat_v %>% 
+  filter(treatment != "0_spp") %>% 
+  mutate(mixture =
+           case_when(
+             treatment == "1_spp" ~ "monoculture",
+             .default = "mixture"
+           )) %>% 
+  ggplot(aes(x = epoch, y = cover, 
+             colour = mixture, group = mixture)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+```{r}
+#| code-fold: true
+
+p3 <- 
+  landsat_v %>% 
+  filter(treatment == "4_spp" |
+           treatment == "16_spp" ) %>% 
+  ggplot(aes(x = epoch, y = cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+    
+```
+
+```{r}
+#| code-fold: true
+
+p4 <- 
+  landsat_v %>% 
+  filter(treatment == "16_cut" |
+           treatment == "16_spp" ) %>% 
+  mutate(treatment = fct_relevel(treatment, base::rev)) %>% 
+  ggplot(aes(x = epoch, y = cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+    
+```
+
+```{r}
+#| output: false
+
+old_landsat_p <- 
+  (p1 + p2) /
+  (p3 + p4) +
+  plot_annotation(title = "Old data") &
+  coord_cartesian(ylim = c(70, 80), 
+                  clip = "off", 
+                  expand = FALSE)
+```
+
+```{r}
+old_landsat_p
+```
+
+![original](figures/2024-11-15_recreate-wu-2020/wu-2020.png){width=7in}
+
+95% CI's much smaller in my version?
+
+## Using new data
+
+Below code is Toby's 
+
+```{r}
+plots_sbe <- 
+  terra::vect(here::here("data","SBE Planned.gpkg")) %>% 
+  terra::project("epsg:32650") %>% 
+  sf::st_as_sf() %>% 
+  mutate(ID = plot)
+
+```
+
+```{r}
+landsat <- terra::rast(list.files(here::here("data"),
+                                 pattern=".tif",full.names=T))
+```
+
+```{r}
+clip_landsat_long <- function(landsat,plot_polygons,site) {
+  
+  this_landsat <-  
+    terra::extract(landsat,plot_polygons)
+  landsat_dt <- 
+    left_join(sf::st_drop_geometry(plot_polygons), 
+              this_landsat, 
+              by = "ID")
+  landsat_dt_long <- 
+    landsat_dt %>% 
+    pivot_longer(cols = c("2000","2005","2010","2015","2020"),
+                 names_to = "year", values_to = "landsat_class")
+  
+  return(landsat_dt_long)
+}
+```
+
+```{r}
+landsat_sbe <- 
+  clip_landsat_long(landsat = landsat,
+                    plot_polygons = plots_sbe)
+
+glimpse(landsat_sbe)
+```
+
+Landsat classes < 49 include all trees
+
+```{r}
+landsat_sbe_summary <- 
+  landsat_sbe %>% 
+  group_by(year, treatment, plot) %>% 
+  filter(landsat_class < 49) %>% # These are the trees (see legend)
+  summarize(num_pixels = n(),
+            pixels_not_48 = sum(landsat_class != 48),
+            pct_not_48 = 100*pixels_not_48/num_pixels,
+            canopy_cover = 100-pct_not_48) %>% 
+  janitor::clean_names() %>% 
+  filter(year %in% c("2000", "2005", "2010")) %>% 
+  mutate(epoch = case_when(
+    year == "2000" ~ "1999 - 2001",
+    year == "2005" ~ "2003 - 2008",
+    year == "2010" ~ "2008 - 2012"
+  )) %>% 
+  mutate(treatment = case_when(
+    plot %in% c(3, 8, 15, 17, 21, 30, 31, 33, 38, 42, 45, 51, 53, 55, 62,
+                63, 66, 72, 73, 75, 76, 83, 85, 87, 91, 92, 94, 96, 99, 100,
+                103, 106, 111, 113, 115, 120, 123, 124) ~ "16_spp",
+    .default = treatment
+  )) %>% 
+  mutate(treatment = as.factor(treatment),
+         plot = as.factor(plot)) %>% 
+  mutate(treatment = fct_relevel(treatment, rev)) 
+
+glimpse(landsat_sbe_summary)
+```
+
+Now plotting
+
+```{r}
+landsat_sbe_summary %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5)) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.5, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+Monocultures have v wide CI's?
+
+```{r}
+landsat_sbe_summary %>% 
+  filter(treatment == "0_spp") %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = as.factor(plot))) +
+  geom_jitter(width = 0.1, size = 2, alpha = 0.6) +
+  facet_wrap(~treatment)
+```
+
+Plots 57 and 89 much lower canopy cover?
+
+### Making 4 panel fig:
+
+```{r}
+#| code-fold: true
+
+p5 <- 
+  landsat_sbe_summary %>% 
+  mutate(enriched =
+           case_when(
+             treatment == "0_spp" ~ "unenriched",
+             .default = "enriched"
+           )) %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = enriched, group = enriched)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+```{r}
+#| code-fold: true
+
+p6 <- 
+  landsat_sbe_summary %>% 
+  filter(treatment != "0_spp") %>% 
+  mutate(mixture =
+           case_when(
+             treatment == "1_spp" ~ "monoculture",
+             .default = "mixture"
+           )) %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = mixture, group = mixture)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
+
+```{r}
+#| code-fold: true
+
+p7 <- 
+  landsat_sbe_summary %>% 
+  filter(treatment == "4_spp" |
+           treatment == "16_spp" ) %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+    
+```
+
+```{r}
+#| code-fold: true
+
+p8 <- 
+  landsat_sbe_summary %>% 
+  filter(treatment == "16_cut" |
+           treatment == "16_spp" ) %>% 
+  mutate(treatment = fct_relevel(treatment, base::rev)) %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = treatment, group = treatment)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+    
+```
+
+```{r}
+#| output: false
+
+new_landsat_p <- 
+  (p5 + p6) /
+  (p7 + p8) +
+  plot_annotation(title = "New data") &
+  coord_cartesian(ylim = c(70, 105), 
+                  clip = "off", 
+                  expand = FALSE) 
+  
+```
+
+```{r}
+new_landsat_p
+```
+
+```{r}
+old_landsat_p
 ```
 
