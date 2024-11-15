@@ -1,0 +1,213 @@
+---
+title: "Wu et al. 2020 Landsat data update"
+author: "Andy Hector, Jinhui Wu, Toby Jackson"
+format: gfm+emoji
+---
+
+```{r setup}
+#| include: false
+
+file_name <- knitr::current_input()
+
+knitr::opts_chunk$set(
+  fig.path =
+    paste0("figures/", sub("\\.rmarkdown$", "", basename(file_name)), "/", sep = "")
+)
+
+set.seed(123)
+ggplot2::theme_set(ggplot2::theme_classic(base_size = 10))
+```
+
+This document provides an update to Wu et al. 2020 by examining the updated version of the Landsat data (Written by Hector, Wu and/based on Toby Jackson).
+
+## Packages
+
+```{r Packages}
+#| include: false
+library(dplyr)
+library(ggplot2)
+library(magrittr)
+library(sf)
+library(terra)
+library(tidyr)
+```
+
+Create plots_sbe dataframe with the design variables (no response variables yet) and SBE plot polygons:
+
+```{r plots-sbe}
+plots_sbe <- 
+  terra::vect(here::here("data","SBE Planned.gpkg")) %>%
+  terra::project("epsg:32650") %>% 
+  sf::st_as_sf()
+# add plot ID numbers 1-124
+plots_sbe$ID <- seq(1, nrow(plots_sbe))
+```
+
+Structure of plots_sbe dataframe:
+
+```{r plots-polygons}
+str(plots_sbe)
+#head(plots_sbe)
+```
+
+Load the landsat data as a stacked raster (TJ):
+
+```{r landsat-raster}
+landsat <- terra::rast(list.files(here::here("data"), 
+                                  pattern = ".tif", full.names = T))
+# str(landsat) # S4 class 'SpatRaster' [package "terra"]
+```
+
+Define function to clip landsat data to plot polygons (TJ):
+
+```{r clip-landsat}
+clip_landsat_long <- function(landsat, plot_polygons, site) {
+  this_landsat = terra::extract(landsat, plot_polygons)
+  landsat_dt <- left_join(plot_polygons %>% st_drop_geometry(),this_landsat, by = "ID")
+  landsat_dt_long <- landsat_dt %>% 
+  pivot_longer(cols = c("2000","2005","2010","2015","2020"), names_to = "year",values_to = "landsat_class")
+  landsat_dt_long$site = site
+  return(landsat_dt_long)
+}
+```
+
+Run landsat clipping function for SBE:
+
+```{r}
+landsat_sbe <- clip_landsat_long(landsat, plot_polygons = plots_sbe, site = "SBE")
+```
+
+Structure of landsat_sbe (length = 31,705):
+
+```{r}
+str(landsat_sbe)
+```
+
+Summary of landsat_sbe
+
+```{r}
+summary(landsat_sbe)
+```
+
+Summarize landsat data by year and treatment for graphing:
+
+```{r landsat-sbe-summary}
+landsat_sbe_summary <- landsat_sbe %>% 
+  group_by(year, treatment) %>% 
+  filter(landsat_class < 49) %>% # These are the trees (see legend)
+  summarize(num_pixels = n(),
+            pixels_not_48 = sum(landsat_class != 48),
+            pct_not_48 = 100*pixels_not_48/num_pixels,
+            canopy_cover = 100 - pct_not_48)
+print(landsat_sbe_summary, n = 25)
+```
+structure landsat_sbe_summary (5 years x 5 treatment groups = 25):
+
+```{r}
+str(landsat_sbe_summary)
+```
+
+Summary:
+
+```{r}
+summary(landsat_sbe_summary)
+```
+
+## Visualisation
+
+Plot canopy cover results
+
+```{r fig-1}
+ggplot(data = landsat_sbe_summary, aes(year, canopy_cover, color = treatment, group = treatment)) +
+  geom_point() + 
+  geom_line() +
+  ylab("Landsat canopy above 25 m (%)") + 
+  theme_bw()
+```
+
+- No uncertainty here so don't over-interpret differences in means - see plot below with individual data points.
+- Bigger pre-planting differences than in Wu 2020 and Veryard 2023 - need to analyse changes?
+- Canopy cover declines from 2000 to 2005 (line clearing?), then recovers (or increases further). 
+- Two groups: {Unplanted + climber cut plots} vs. {Enrichment planted plots (1 + 4 + 16 species)}?
+
+---
+
+For analysis we need to summarize by plot:
+
+```{r landsat-sbe-plots}
+landsat_sbe_plots <- landsat_sbe %>% 
+  group_by(year, plot) %>% 
+  filter(landsat_class < 49) %>% # These are the trees (see legend)
+  summarize(num_pixels = n(),
+            pixels_not_48 = sum(landsat_class != 48),
+            pct_not_48 = 100*pixels_not_48/num_pixels,
+            canopy_cover = 100 - pct_not_48)
+head(landsat_sbe_plots)
+```
+
+```{r}
+str(landsat_sbe_plots)
+```
+
+Missing columns for: site, block, species_ri, species_co, climber_cu, generic_di, canopy_typ, canopy_str, planted, treatment, random, ID, year, landsat_class.
+These are in plots_sbe - therefore join landsat_sbe_plots with plots_sbe:
+
+```{r}
+landsat_new <-
+  plots_sbe |>
+  left_join(landsat_sbe_plots)
+```
+
+```{r}
+str(landsat_new)
+```
+
+Over time:
+
+```{r fig-2a}
+landsat_new |>
+ggplot(aes(x = year, y = canopy_cover, colour = canopy_str, shape = canopy_str)) +
+  geom_point() + 
+  facet_grid(treatment ~ block) +
+  ylab("Landsat canopy above 25 m (%)") + 
+  theme_bw()
+```
+
+Low values for particular plots in some treatments?
+...block varies
+
+
+Flipped
+
+```{r fig-2b}
+landsat_new |>
+ggplot(aes(x = year, y = canopy_cover, colour = canopy_str, shape = canopy_str)) +
+  geom_point() + 
+  facet_grid(block ~ treatment) +
+  ylab("Landsat canopy above 25 m (%)") + 
+  coord_flip() + 
+  theme_bw()
+```
+
+
+```{r fig-3}
+landsat_new |>
+ggplot(aes(x = year, y = canopy_cover, colour = block)) +
+  geom_point() + 
+  facet_wrap(~species_co) +
+  ylab("Landsat canopy above 25 m (%)") + 
+  theme_bw()
+```
+
+Strange patterns!
+Lower range of cover values for monocultures...
+...but even prior to planting
+This is v odd as plots WERE assigned at random within blocks (and one rep in each block) - I did it myself
+Climber cutting effects only applied many years after start (2011 on ?) - no evident here.
+
+I am not sure I trust this data - it is much odder than the old version!
+
+
+## Appendix: TJ
+
+I assume that the new Landsat rasters are 'better' than the old ones as they have been classified using an updated model with more training data. However, they will still have the same fundamental limitation that passive remote sensing struggles to distinguish moderately tall forests from very tall forests. I guess this is why the new version has a single class for all forests above 25 m.
