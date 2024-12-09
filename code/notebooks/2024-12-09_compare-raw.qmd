@@ -1,0 +1,176 @@
+---
+title: "Look at new vs old data points"
+author: 'eleanorjackson'
+date: '`r format(Sys.time(), "%d %B, %Y")`' 
+format: gfm+emoji
+editor: source
+execute:
+  warning: false
+---
+
+```{r setup}
+#| include: false
+
+file_name <- knitr::current_input()
+
+knitr::opts_chunk$set(
+  fig.path =
+    paste0("figures/", sub("\\.rmarkdown$", "", basename(file_name)), "/", sep = "")
+)
+
+set.seed(123)
+ggplot2::theme_set(ggplot2::theme_classic(base_size = 15))
+```
+
+Making some graphs of new vs old landsat data points - showing how new is oddly variable.
+
+```{r}
+#| output: FALSE
+
+library("tidyverse")
+library("here")
+library("patchwork")
+library("terra")
+library("sf")
+```
+
+## Get old data
+
+```{r}
+landsat_old <-
+  readRDS(here::here("data", 
+                     "veryard2003",
+                     "Landsat_SBE_Data.rds")) %>% 
+  janitor::clean_names() %>% 
+  mutate(epoch = case_when(
+    year == "2000" ~ "1999 - 2001",
+    year == "2005" ~ "2003 - 2008",
+    year == "2010" ~ "2008 - 2012",
+  )) %>% 
+  mutate(treatment = fct_relevel(treatment, rev))
+```
+
+```{r}
+glimpse(landsat_old)
+```
+
+## Get new data
+
+```{r}
+plots_sbe <- 
+  terra::vect(here::here("data","SBE Planned.gpkg")) %>% 
+  terra::project("epsg:32650") %>% 
+  sf::st_as_sf() %>% 
+  mutate(ID = plot)
+
+```
+
+```{r}
+landsat <- terra::rast(list.files(here::here("data"),
+                                 pattern=".tif",full.names=T))
+```
+
+```{r}
+clip_landsat_long <- function(landsat,plot_polygons,site) {
+  
+  this_landsat <-  
+    terra::extract(landsat,plot_polygons)
+  landsat_dt <- 
+    left_join(sf::st_drop_geometry(plot_polygons), 
+              this_landsat, 
+              by = "ID")
+  landsat_dt_long <- 
+    landsat_dt %>% 
+    pivot_longer(cols = c("2000","2005","2010","2015","2020"),
+                 names_to = "year", values_to = "landsat_class")
+  
+  return(landsat_dt_long)
+}
+```
+
+```{r}
+landsat_sbe <- 
+  clip_landsat_long(landsat = landsat,
+                    plot_polygons = plots_sbe)
+
+glimpse(landsat_sbe)
+```
+
+Landsat classes < 49 include all trees
+
+```{r}
+landsat_new <- 
+  landsat_sbe %>% 
+  group_by(year, treatment, plot) %>% 
+  filter(landsat_class < 49) %>% # These are the trees (see legend)
+  summarize(num_pixels = n(),
+            pixels_not_48 = sum(landsat_class != 48),
+            pct_not_48 = 100*pixels_not_48/num_pixels,
+            canopy_cover = 100-pct_not_48) %>% 
+  janitor::clean_names() %>% 
+  filter(year %in% c("2000", "2005", "2010")) %>% 
+  mutate(epoch = case_when(
+    year == "2000" ~ "1999 - 2001",
+    year == "2005" ~ "2003 - 2008",
+    year == "2010" ~ "2008 - 2012"
+  )) %>% 
+  mutate(treatment = case_when(
+    plot %in% c(3, 8, 15, 17, 21, 30, 31, 33, 38, 42, 45, 51, 53, 55, 62,
+                63, 66, 72, 73, 75, 76, 83, 85, 87, 91, 92, 94, 96, 99, 100,
+                103, 106, 111, 113, 115, 120, 123, 124) ~ "16_spp",
+    .default = treatment
+  )) %>% 
+  mutate(treatment = as.factor(treatment),
+         plot = as.factor(plot)) %>% 
+  mutate(treatment = fct_relevel(treatment, rev)) 
+
+```
+
+## Combine old + new
+
+```{r}
+glimpse(landsat_old)
+
+glimpse(landsat_new)
+```
+
+```{r}
+landsat_old_s <- 
+  landsat_old %>% 
+  select(plot, epoch, treatment, cover) %>% 
+  rename(canopy_cover = cover) %>% 
+  mutate(data = "old")
+
+landsat_new_s <- 
+  landsat_new %>% 
+  ungroup() %>% 
+  select(plot, epoch, treatment, canopy_cover) %>% 
+  mutate(data = "new") 
+  
+old_v_new <- bind_rows(landsat_old_s, landsat_new_s)
+  
+```
+
+## Plot
+
+```{r}
+old_v_new %>% 
+  ggplot(aes(y = canopy_cover, x = data)) +
+  geom_jitter(alpha = 0.6, shape = 16) +
+  facet_wrap(~epoch)
+```
+
+```{r}
+old_v_new %>% 
+  ggplot(aes(x = epoch, y = canopy_cover, 
+             colour = data, group = data)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 1),
+                       alpha = 0.4, shape = 16) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               size = 0.2) +
+  stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
+               width = 0.3, position = position_dodge(width = 0.5)) +
+  stat_summary(fun = mean, position = position_dodge(width = 0.5),
+               geom = "path") 
+```
