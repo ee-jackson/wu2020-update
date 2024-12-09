@@ -100,6 +100,9 @@ p1 <-
            )) %>% 
   ggplot(aes(x = epoch, y = cover, 
              colour = enriched, group = enriched)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -121,6 +124,9 @@ p2 <-
            )) %>% 
   ggplot(aes(x = epoch, y = cover, 
              colour = mixture, group = mixture)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -138,6 +144,9 @@ p3 <-
            treatment == "16_spp" ) %>% 
   ggplot(aes(x = epoch, y = cover, 
              colour = treatment, group = treatment)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -157,6 +166,9 @@ p4 <-
   mutate(treatment = fct_relevel(treatment, base::rev)) %>% 
   ggplot(aes(x = epoch, y = cover, 
              colour = treatment, group = treatment)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -173,9 +185,9 @@ old_landsat_p <-
   (p1 + p2) /
   (p3 + p4) +
   plot_annotation(title = "Old data") &
-  coord_cartesian(ylim = c(70, 80), 
+  coord_cartesian(ylim = c(65, 85), 
                   clip = "off", 
-                  expand = FALSE)
+                  expand = FALSE) 
 ```
 
 ```{r}
@@ -301,6 +313,9 @@ p5 <-
            )) %>% 
   ggplot(aes(x = epoch, y = canopy_cover, 
              colour = enriched, group = enriched)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -322,6 +337,9 @@ p6 <-
            )) %>% 
   ggplot(aes(x = epoch, y = canopy_cover, 
              colour = mixture, group = mixture)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -339,6 +357,9 @@ p7 <-
            treatment == "16_spp" ) %>% 
   ggplot(aes(x = epoch, y = canopy_cover, 
              colour = treatment, group = treatment)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -358,6 +379,9 @@ p8 <-
   mutate(treatment = fct_relevel(treatment, base::rev)) %>% 
   ggplot(aes(x = epoch, y = canopy_cover, 
              colour = treatment, group = treatment)) +
+  geom_point(position = position_jitterdodge(jitter.width = 0.1,
+                                                       dodge.width = 0.5),
+                       alpha = 0.4, shape = 16) +
   stat_summary(fun = mean, position = position_dodge(width = 0.5),
                size = 0.2) +
   stat_summary(fun.data = mean_cl_normal, geom = "errorbar", 
@@ -374,7 +398,7 @@ new_landsat_p <-
   (p5 + p6) /
   (p7 + p8) +
   plot_annotation(title = "New data") &
-  coord_cartesian(ylim = c(70, 105), 
+  coord_cartesian(ylim = c(15, 105), 
                   clip = "off", 
                   expand = FALSE) 
   
