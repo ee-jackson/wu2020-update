@@ -37,6 +37,8 @@ library("here")
 library("patchwork")
 library("terra")
 library("sf")
+library("beeswarm")
+library("Hmisc")
 ```
 
 # Get old data
@@ -102,7 +104,7 @@ landsat_sbe_summary <-
   landsat_sbe %>% 
   group_by(year, treatment, plot) %>% 
   filter(landsat_class < 49) %>% # These are the trees (see legend)
-  summarize(num_pixels = n(),
+  summarise(num_pixels = n(),
             pixels_not_48 = sum(landsat_class != 48),
             pct_not_48 = 100*pixels_not_48/num_pixels,
             canopy_cover = 100-pct_not_48) %>% 
@@ -321,7 +323,7 @@ all_data_fig <-
   (p3 + p7) /
   (p4 + p8) +
   plot_annotation(
-    tag_levels = "a"
+    tag_levels = list(c("a", "e", "b", "f", "c", "g", "d", "h"))
   ) +
   plot_layout(widths = 1) &
   coord_cartesian(ylim = NULL)
@@ -341,7 +343,7 @@ all_data_fig <-
   (p3 + p7) /
   (p4 + p8) +
   plot_annotation(
-    tag_levels = "a"
+    tag_levels = list(c("a", "e", "b", "f", "c", "g", "d", "h"))
   ) +
   plot_layout(widths = 1)
 
