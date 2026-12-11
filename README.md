@@ -6,7 +6,7 @@ This repository contains code for our article:
 
 Jinhui Wu, Toby D. Jackson, Eleanor E. Jackson, Bin Chen, Glen Reynolds, Jun Xie, Shunlin Liang, Michael J. O’Brien, Andy Hector (2026). **Data update for: Monitoring tropical forest degradation and restoration with satellite remote sensing: A test using Sabah biodiversity experiment.** *Advances in Ecological Research.* doi: [10.1016/bs.aecr.2026.10.001](https://doi.org/10.1016/bs.aecr.2026.10.001)
 
-[code/notebooks/2024-12-19_final-figures.md](code/notebooks/2024-12-19_final-figures.md) creates the single figure included in the article.
+The single figure included in the article was created with [code/notebooks/2024-12-19_final-figures.md](code/notebooks/2024-12-19_final-figures.md).
 
 ## Article abstract
 
